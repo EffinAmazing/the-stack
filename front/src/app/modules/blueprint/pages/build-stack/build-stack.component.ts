@@ -45,6 +45,7 @@ export class BuildStackComponent implements OnInit, OnDestroy, ComponentCanDeact
   @ViewChild(BuilderComponent) builderComponent!: BuilderComponent;
   @ViewChild(ToolsListComponent) toolsListComponent: ToolsListComponent;
   id: string | null = null;
+  private earlyArrows: { id: string, request: Promise<any> } | null = null;
   blueprint: BluePrint;
   nodes: BluePrintTool[] = [];
   nodesList: string[] = [];
@@ -167,6 +168,8 @@ export class BuildStackComponent implements OnInit, OnDestroy, ComponentCanDeact
         }, err => this.isError = true );
       }
     } else if (this.id) {
+      // Fetch arrows alongside the stack instead of after its tools render.
+      this.earlyArrows = { id: this.id, request: this.service.getArrows(this.id).toPromise() };
       this.stackRequest = this.service.getBlueprint(this.id).subscribe((data) => {
         if (typeof data === 'string' && String(data).includes('Error: ')) {
           this.errMessageReturned = data;
@@ -610,22 +613,35 @@ export class BuildStackComponent implements OnInit, OnDestroy, ComponentCanDeact
     if (this.nodesForUpdate.length) {
       this.service.hideNodes(this.nodesForUpdate).subscribe((data) => {
         this.changedNodes$.next({ nodes: this.nodes, list: this.nodesList, domain: this.blueprint.domain });
-        this.changedCategories$.next( this.categories );
-        this.getArrowsList();
+        this.getArrowsList(true);
       });
     } else {
       this.changedNodes$.next({ nodes: this.nodes, list: this.nodesList, domain: this.blueprint.domain });
-      this.changedCategories$.next( this.categories );
-      this.getArrowsList();
+      this.getArrowsList(true);
     }
   }
 
-  private getArrowsList() {
+  // withToolsList: first load only. The tools list (all categories, hidden tools included) is the
+  // slowest thing on the page to render, so it is filled in after the arrows are drawn.
+  private getArrowsList(withToolsList = false) {
+    const fillToolsList = () => {
+      // After the builder's 100 ms arrow redraw timer.
+      if (withToolsList) { setTimeout(() => this.changedCategories$.next( this.categories ), 150); }
+    };
 
     if (this.blueprint.id) {
-      this.service.getArrows(this.blueprint.id).toPromise().then((data) => {
+      let request;
+      if (withToolsList && this.earlyArrows && this.earlyArrows.id === this.blueprint.id) {
+        request = this.earlyArrows.request;
+      } else {
+        request = this.service.getArrows(this.blueprint.id).toPromise();
+      }
+      this.earlyArrows = null;
+      request.then((data) => {
         this.changedArrows$.next(data);
-      }).catch((err) => { console.log(err); });
+      }).catch((err) => { console.log(err); }).then(fillToolsList);
+    } else {
+      fillToolsList();
     }
   }
   

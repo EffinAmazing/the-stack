@@ -231,6 +231,7 @@ export class BuilderComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.arrowSubscription = this.loadedArrows.subscribe((list) => {
       //console.log('this.arrowSubscription',list);
+      const added = [];
       list.forEach((item) => {
         if ( document.querySelector(`path#${item.lineId}`) ) { } else {
           if (typeof item.start.offset === 'undefined') {
@@ -256,12 +257,19 @@ export class BuilderComponent implements OnInit, AfterViewInit, OnDestroy {
 
           if (!item.arrowPosition) item.arrowPosition = "start";
 
-          this.addNewArrow(item);
+          this.addNewArrow(item, true);
+          added.push(item.lineId);
         }
-
-        setTimeout(() => { this.redrawArrows(); }, 100);
-
       });
+
+      // One timer for the whole list: each timer triggers a full change detection pass,
+      // so per-arrow timers made the load scale with the number of arrows.
+      if (added.length) {
+        setTimeout(() => {
+          added.forEach((lineId) => this.addHandleSelectArrow(lineId));
+          this.redrawArrows();
+        }, 100);
+      }
     });
 
     this.historySubscription = this.historyEmit.subscribe((result) => {
@@ -498,7 +506,7 @@ export class BuilderComponent implements OnInit, AfterViewInit, OnDestroy {
     this.arrowAdded.emit({ arrow: item, disableHystory: true });
   }
 
-  private addNewArrow(item) {
+  private addNewArrow(item, skipHandler = false) {
     //console.log('item',item);
     
     this.listOfArrows.push(item);
@@ -517,9 +525,11 @@ export class BuilderComponent implements OnInit, AfterViewInit, OnDestroy {
     //console.log('addNewArrow');
     //console.log('list',this.listOfArrows);
 
-    setTimeout(() => {
-      this.addHandleSelectArrow(item.lineId);
-    }, 100);
+    if (!skipHandler) {
+      setTimeout(() => {
+        this.addHandleSelectArrow(item.lineId);
+      }, 100);
+    }
     
   }
 
